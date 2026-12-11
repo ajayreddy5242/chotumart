@@ -1,6 +1,6 @@
 
 name: chotumart
-description: Chotu Mart: building grocery delivery with WhatsApp ordering
+description: Chotu Mart building grocery delivery with WhatsApp ordering
 publish_to: none
 version: 1.0.0+1
 environment:
