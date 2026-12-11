@@ -14,5 +14,6 @@ dependencies:
   firebase_storage: ^12.3.2
   image_picker: ^1.1.2
   firebase_messaging: ^15.1.3
+  firebase_functions: ^5.1.3
 flutter:
   uses-material-design: true

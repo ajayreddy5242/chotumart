@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:firebase_functions/firebase_functions.dart';
 import 'firebase_options.dart';
 
 final db = FirebaseFirestore.instance;
@@ -341,9 +342,9 @@ class AdminPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) => DefaultTabController(
-        length: 5,
+        length: 6,
         child: Scaffold(
-          appBar: bar('Admin', const TabBar(isScrollable: true, tabs: [Tab(text: 'Products'), Tab(text: 'Orders'), Tab(text: 'Staff'), Tab(text: 'Payouts'), Tab(text: 'Banners')])),
+          appBar: bar('Admin', const TabBar(isScrollable: true, tabs: [Tab(text: 'Products'), Tab(text: 'Orders'), Tab(text: 'Staff'), Tab(text: 'Payouts'), Tab(text: 'Banners'), Tab(text: 'ChatGPT')])),
           floatingActionButton: FloatingActionButton(onPressed: () => addProduct(c), child: const Icon(Icons.add)),
           body: TabBarView(children: [
             StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -378,8 +379,88 @@ class AdminPage extends StatelessWidget {
             ),
             const PayoutsTab(),
             const BannersTab(),
+            const ChatGptAdminTab(),
           ]),
         ),
+      );
+}
+
+class ChatGptAdminTab extends StatefulWidget {
+  const ChatGptAdminTab({super.key});
+
+  @override
+  State<ChatGptAdminTab> createState() => _ChatGptAdminTabState();
+}
+
+class _ChatGptAdminTabState extends State<ChatGptAdminTab> {
+  final prompt = TextEditingController();
+  String answer = '';
+  bool loading = false;
+
+  Future<void> run(String mode) async {
+    final text = prompt.text.trim();
+    if (text.isEmpty && mode == 'answer') return;
+    setState(() {
+      loading = true;
+      answer = '';
+    });
+    try {
+      final callable = FirebaseFunctions.instance.httpsCallable('chatGptAdmin');
+      final result = await callable.call<Map<String, dynamic>>({
+        'mode': mode,
+        'prompt': text,
+      });
+      setState(() => answer = (result.data['answer'] ?? '').toString());
+    } on FirebaseFunctionsException catch (e) {
+      setState(() => answer = e.message ?? e.code);
+    } catch (e) {
+      setState(() => answer = 'Could not reach ChatGPT: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    prompt.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('ChatGPT admin tools', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.tonal(
+              onPressed: loading ? null : () => run('summarize_orders'),
+              child: const Text('Summarize open orders'),
+            ),
+            FilledButton.tonal(
+              onPressed: loading ? null : () => run('draft_product'),
+              child: const Text('Draft product description'),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          TextField(
+            controller: prompt,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'Product details or question',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: loading ? null : () => run('answer'),
+            child: loading
+                ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Ask ChatGPT'),
+          ),
+          const SizedBox(height: 16),
+          if (answer.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12), child: SelectableText(answer))),
+        ],
       );
 }
 
