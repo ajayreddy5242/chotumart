@@ -350,8 +350,8 @@ class AdminPage extends StatelessWidget {
               stream: db.collection('products').snapshots(),
               builder: (c, s) => ListView(
                 children: (s.data?.docs ?? []).map((d) => ListTile(
-                      title: Text('${d['emoji'] ?? ''} ${d['name']} · ₹${d['price']}'),
-                      leading: Switch(value: d['inStock'] != false, onChanged: (v) => d.reference.update({'inStock': v})),
+                      title: Text('${d.data()['emoji'] ?? ''} ${d['name']} · ₹${d['price']}'),
+                      leading: Switch(value: d.data()['inStock'] != false, onChanged: (v) => d.reference.update({'inStock': v})),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(icon: const Icon(Icons.photo_camera), onPressed: () async { final f = await pick(); if (f != null) d.reference.update({'img': await uploadPic(f)}); }),
                         IconButton(icon: const Icon(Icons.delete), onPressed: () => d.reference.delete()),
@@ -367,9 +367,9 @@ class AdminPage extends StatelessWidget {
               stream: db.collection('users').snapshots(),
               builder: (c, s) => ListView(
                 children: (s.data?.docs ?? []).map((d) => ListTile(
-                      title: Text(d['email']),
+                      title: Text('${d.data()['email'] ?? ''}'),
                       trailing: DropdownButton<String>(
-                        value: d['role'],
+                        value: ['customer', 'delivery', 'admin'].contains(d.data()['role']) ? d.data()['role'] as String : 'customer',
                         items: ['customer', 'delivery', 'admin'].map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
                         onChanged: (v) => d.reference.update({'role': v}),
                       ),
@@ -402,7 +402,10 @@ class _PT extends State<PayoutsTab> {
         stream: db.collection('orders').where('status', isEqualTo: 'delivered').snapshots(),
         builder: (c, s) {
           final by = <String, int>{};
-          for (final d in s.data?.docs ?? []) { by[d['courierName'] ?? 'Delivery'] = (by[d['courierName'] ?? 'Delivery'] ?? 0) + 1; }
+          for (final d in s.data?.docs ?? <Doc>[]) {
+            final k = (d.data()['courierName'] ?? 'Delivery').toString();
+            by[k] = (by[k] ?? 0) + 1;
+          }
           final r = num.tryParse(rate.text) ?? 10;
           return ListView(padding: const EdgeInsets.all(12), children: [
             const Text('Delivery partner payouts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -457,7 +460,7 @@ class BannersTab extends StatelessWidget {
             builder: (c, s) => ListView(
               children: (s.data?.docs ?? []).map((d) => ListTile(
                     title: Text(d['title']),
-                    subtitle: Text('${d['sub'] ?? ''}'),
+                    subtitle: Text('${d.data()['sub'] ?? ''}'),
                     trailing: IconButton(icon: const Icon(Icons.delete), onPressed: () => d.reference.delete()),
                   )).toList(),
             ),
