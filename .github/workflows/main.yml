@@ -38,10 +38,23 @@ jobs:
           g=$(ls android/app/build.gradle.kts android/app/build.gradle 2>/dev/null | head -1)
           sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' "$g"
 
+      - name: Add Firebase Google services
+        run: |
+          cp google-services.json android/app/google-services.json
+          s=$(ls android/settings.gradle.kts android/settings.gradle 2>/dev/null | head -1)
+          a=$(ls android/app/build.gradle.kts android/app/build.gradle 2>/dev/null | head -1)
+          if [[ "$s" == *.kts ]]; then
+            sed -i '/com.android.application/a\    id("com.google.gms.google-services") version "4.3.15" apply false' "$s"
+            sed -i '/com.android.application/a\    id("com.google.gms.google-services")' "$a"
+          else
+            sed -i '/com.android.application/a\    id "com.google.gms.google-services" version "4.3.15" apply false' "$s"
+            sed -i '/com.android.application/a\    id "com.google.gms.google-services"' "$a"
+          fi
+
       - run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release
+        run: flutter build apk --release --no-shrink
 
       - uses: actions/upload-artifact@v4
         with:
