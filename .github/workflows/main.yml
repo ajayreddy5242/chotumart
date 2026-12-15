@@ -38,25 +38,77 @@ jobs:
           g=$(ls android/app/build.gradle.kts android/app/build.gradle 2>/dev/null | head -1)
           sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' "$g"
 
-      - name: Add Firebase Google services
+      - name: Add Firebase (auto patch)
         run: |
-          cp google-services.json android/app/google-services.json
-          s=$(ls android/settings.gradle.kts android/settings.gradle 2>/dev/null | head -1)
-          a=$(ls android/app/build.gradle.kts android/app/build.gradle 2>/dev/null | head -1)
-          if [[ "$s" == *.kts ]]; then
-            sed -i '/com.android.application/a\    id("com.google.gms.google-services") version "4.3.15" apply false' "$s"
-            sed -i '/com.android.application/a\    id("com.google.gms.google-services")' "$a"
-          else
-            sed -i '/com.android.application/a\    id "com.google.gms.google-services" version "4.3.15" apply false' "$s"
-            sed -i '/com.android.application/a\    id "com.google.gms.google-services"' "$a"
-          fi
+          python3 - << 'PY'
+          import glob, re, shutil, sys
+
+          shutil.copy("google-services.json", "android/app/google-services.json")
+          GS = "com.google.gms.google-services"
+
+          def find(*names):
+              for n in names:
+                  f = glob.glob(n)
+                  if f:
+                      return f[0]
+              sys.exit("::error::missing file " + names[0])
+
+          def insert_after(lines, pattern, make):
+              for i, l in enumerate(lines):
+                  if re.search(pattern, l):
+                      indent = re.match(r"\s*", l).group(0)
+                      lines.insert(i + 1, indent + make)
+                      return True
+              return False
+
+          # settings: declare the plugin
+          sp = find("android/settings.gradle.kts", "android/settings.gradle")
+          kts = sp.endswith(".kts")
+          lines = open(sp).read().split("\n")
+          if GS not in "\n".join(lines):
+              new = ('id("%s") version "4.4.2" apply false' if kts else 'id "%s" version "4.4.2" apply false') % GS
+              ok = insert_after(lines, r"com\.android\.application", new) or insert_after(lines, r"^\s*plugins\s*\{", new)
+              if not ok:
+                  sys.exit("::error::cannot patch settings gradle")
+              open(sp, "w").write("\n".join(lines))
+
+          # app: apply the plugin and turn off code shrinking
+          ap = find("android/app/build.gradle.kts", "android/app/build.gradle")
+          akts = ap.endswith(".kts")
+          lines = open(ap).read().split("\n")
+          if GS not in "\n".join(lines):
+              new = ('id("%s")' if akts else 'id "%s"') % GS
+              if not insert_after(lines, r"com\.android\.application", new):
+                  sys.exit("::error::cannot patch app gradle")
+          txt = "\n".join(lines)
+          if "isMinifyEnabled" not in txt and "minifyEnabled" not in txt:
+              mn = ["    isMinifyEnabled = false", "    isShrinkResources = false"] if akts else ["    minifyEnabled false", "    shrinkResources false"]
+              for i, l in enumerate(lines):
+                  if re.match(r"\s*release\s*\{", l):
+                      indent = re.match(r"\s*", l).group(0)
+                      lines[i + 1:i + 1] = [indent + m.strip() for m in mn]
+                      break
+          open(ap, "w").write("\n".join(lines))
+
+          # final check: fail loudly if anything is missing
+          a = open(ap).read(); s = open(sp).read()
+          assert GS in a and GS in s, "google-services plugin missing"
+          print("=== settings ==="); print([l for l in s.split("\n") if "google" in l])
+          print("=== app ==="); print(a)
+
+          PY
 
       - run: flutter pub get
 
-      - name: Build APK
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Build release APK
         run: flutter build apk --release --no-shrink
 
       - uses: actions/upload-artifact@v4
         with:
           name: chotumart-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            build/app/outputs/flutter-apk/app-release.apk
